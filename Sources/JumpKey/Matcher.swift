@@ -55,6 +55,18 @@ enum Matcher {
         case .menuExtra: return -250
         case .folder: return -400
         case .file: return -450
+        case .clip: return -500
+        }
+    }
+
+    /// Clipboard entries can hold long text, where a scattered-letter match means nothing.
+    /// Keep entries containing every query word as written, most recent first.
+    static func containing(_ items: [SearchItem], query: String) -> [SearchItem] {
+        let toks = tokens(query).map { String($0) }
+        guard !toks.isEmpty else { return items }
+        return items.filter { item in
+            let hay = String(item.titleKey) + " " + String(item.subtitleKey)
+            return toks.allSatisfy { hay.contains($0) }
         }
     }
 

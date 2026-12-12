@@ -7,6 +7,14 @@ enum Settings {
         get { min(max(UserDefaults.standard.integer(forKey: "hotKeyIndex"), 0), HotKeyPresets.all.count - 1) }
         set { UserDefaults.standard.set(newValue, forKey: "hotKeyIndex") }
     }
+    static var clipboardHistory: Bool {
+        get { UserDefaults.standard.object(forKey: "clipboardHistory") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "clipboardHistory") }
+    }
+    static var clipboardHotKeyIndex: Int {
+        get { min(max(UserDefaults.standard.integer(forKey: "clipboardHotKeyIndex"), 0), HotKeyPresets.clipboard.count - 1) }
+        set { UserDefaults.standard.set(newValue, forKey: "clipboardHotKeyIndex") }
+    }
     static var includeAppleMenu: Bool {
         get { UserDefaults.standard.bool(forKey: "includeAppleMenu") }
         set { UserDefaults.standard.set(newValue, forKey: "includeAppleMenu") }
@@ -34,8 +42,10 @@ enum Permissions {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let panel = PanelController()
-    private let hotKey = HotKey()
+    private lazy var hotKey = HotKey { [weak self] in self?.panel.hotKeyPressed() }
+    private lazy var clipboardHotKey = HotKey { [weak self] in self?.panel.clipboardHotKeyPressed() }
     private var hotKeyFailed = false
+    private var clipboardHotKeyFailed = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Migration.fromMenuKeyIfNeeded()
@@ -45,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        HotKey.onPress = { [weak self] in self?.panel.hotKeyPressed() }
+        ClipboardHistory.shared.start()
         installEditMenu()
         applyHotKey()
 
@@ -84,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applyHotKey() {
         hotKeyFailed = !hotKey.register(HotKeyPresets.all[Settings.hotKeyIndex])
+        clipboardHotKeyFailed = !clipboardHotKey.register(HotKeyPresets.clipboard[Settings.clipboardHotKeyIndex])
     }
 
     // Rebuild the status menu each time it opens so it reflects current state.
@@ -113,6 +124,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         keys.submenu = sub
         menu.addItem(keys)
+
+        let clip = NSMenuItem(title: "Clipboard History", action: nil, keyEquivalent: "")
+        let clipMenu = NSMenu()
+        let clipOn = NSMenuItem(title: "Remember What I Copy", action: #selector(toggleClipboard), keyEquivalent: "")
+        clipOn.target = self
+        clipOn.state = Settings.clipboardHistory ? .on : .off
+        clipMenu.addItem(clipOn)
+        clipMenu.addItem(.separator())
+        let shortcutTitle = NSMenuItem(title: "Open Clipboard With", action: nil, keyEquivalent: "")
+        shortcutTitle.isEnabled = false
+        clipMenu.addItem(shortcutTitle)
+        for (i, p) in HotKeyPresets.clipboard.enumerated() {
+            let title = p.map { preset in preset.note.map { "\(preset.label)  (\($0))" } ?? preset.label } ?? "No Shortcut (⌥ Space, then ⇧ Tab)"
+            let item = NSMenuItem(title: "   " + title, action: #selector(pickClipboardHotKey(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+            item.state = i == Settings.clipboardHotKeyIndex ? .on : .off
+            clipMenu.addItem(item)
+        }
+        if clipboardHotKeyFailed, let p = HotKeyPresets.clipboard[Settings.clipboardHotKeyIndex] {
+            let warn = NSMenuItem(title: "⚠︎ \(p.label) is taken by another app", action: nil, keyEquivalent: "")
+            warn.isEnabled = false
+            clipMenu.addItem(warn)
+        }
+        clipMenu.addItem(.separator())
+        let count = ClipboardHistory.shared.entries.count
+        let clearItem = NSMenuItem(title: "Clear History (\(count) items)…", action: count > 0 ? #selector(clearClipboard) : nil, keyEquivalent: "")
+        clearItem.target = self
+        clipMenu.addItem(clearItem)
+        let note = NSMenuItem(title: "Kept 30 days, up to 500 items. Passwords are skipped.", action: nil, keyEquivalent: "")
+        note.isEnabled = false
+        clipMenu.addItem(note)
+        clip.submenu = clipMenu
+        menu.addItem(clip)
 
         let apple = NSMenuItem(title: "Include Apple Menu", action: #selector(toggleApple), keyEquivalent: "")
         apple.target = self
@@ -169,6 +214,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func searchFromMenu() {
         // Let the status menu close before the panel takes focus.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.panel.show() }
+    }
+
+    @objc private func toggleClipboard() { Settings.clipboardHistory.toggle() }
+
+    @objc private func pickClipboardHotKey(_ sender: NSMenuItem) {
+        Settings.clipboardHotKeyIndex = sender.tag
+        applyHotKey()
+    }
+
+    @objc private func clearClipboard() {
+        let alert = NSAlert()
+        alert.messageText = "Clear clipboard history?"
+        alert.informativeText = "This deletes all \(ClipboardHistory.shared.entries.count) saved items. It can't be undone."
+        alert.addButton(withTitle: "Clear")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { ClipboardHistory.shared.clear() }
     }
 
     @objc private func pickHotKey(_ sender: NSMenuItem) {

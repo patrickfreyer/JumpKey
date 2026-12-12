@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 
 enum ItemKind: Int {
-    case menu, window, menuExtra, folder, file
+    case menu, window, menuExtra, folder, file, clip
 }
 
 enum ItemAction {
@@ -11,6 +11,7 @@ enum ItemAction {
     case folder(URL)
     case file(URL)
     case grantFolderAccess
+    case clip(UUID)
 }
 
 /// One row in the results list: a menu command, a window, a menu bar icon, a folder or a file.
@@ -32,7 +33,8 @@ struct SearchItem: Identifiable {
     let subtitleKey: [Character]
 
     init(id: String, kind: ItemKind, title: String, subtitle: String, shortcut: String = "", checked: Bool = false,
-         icon: NSImage? = nil, windowID: CGWindowID? = nil, action: ItemAction, frecencyKey: String, order: Int) {
+         icon: NSImage? = nil, windowID: CGWindowID? = nil, action: ItemAction, frecencyKey: String, order: Int,
+         searchText: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -45,7 +47,8 @@ struct SearchItem: Identifiable {
         self.frecencyKey = frecencyKey
         self.order = order
         self.titleKey = Array(Self.normalize(title))
-        self.subtitleKey = Array(Self.normalize(subtitle))
+        // searchText lets an item match on more than it shows (a clipboard entry's full text).
+        self.subtitleKey = Array(Self.normalize(searchText ?? subtitle))
     }
 
     static func normalize(_ s: String) -> String {

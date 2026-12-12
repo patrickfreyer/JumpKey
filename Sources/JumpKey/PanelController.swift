@@ -49,6 +49,16 @@ final class PanelController: NSObject, NSWindowDelegate {
         model.onSelectionChange = { [weak self] in self?.updatePreview() }
     }
 
+    /// The optional clipboard shortcut: open straight into Clipboard, or close if already there.
+    func clipboardHotKeyPressed() {
+        if panel.isVisible {
+            if model.scope == .clipboard { hide() } else { model.showClipboard() }
+        } else {
+            show()
+            if panel.isVisible { model.showClipboard() }
+        }
+    }
+
     func hotKeyPressed() {
         if panel.isVisible {
             // Second press right after opening = repeat the last command.
@@ -152,6 +162,9 @@ final class PanelController: NSObject, NSWindowDelegate {
             FolderSource.open(url, inTerminal: targetIsTerminal != alternate)
         case .grantFolderAccess:
             FolderSource.requestFolderAccess()
+        case .clip(let id):
+            // Return pastes into the app in front (it stays active behind the panel); ⌘Return only copies.
+            ClipboardHistory.shared.use(id, paste: !alternate)
         case .file(let url):
             // Return opens the file in its app; ⌘Return shows it in Finder.
             if alternate { FolderSource.reveal(url) } else { NSWorkspace.shared.open(url) }

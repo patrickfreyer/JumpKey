@@ -13,9 +13,9 @@ enum Layout {
 }
 
 enum Scope: Int, CaseIterable, Identifiable {
-    case all, menus, windows, menuBar, files
+    case all, menus, windows, menuBar, files, clipboard
     var id: Int { rawValue }
-    var label: String { ["All", "Menus", "Windows", "Menu Bar", "Files"][rawValue] }
+    var label: String { ["All", "Menus", "Windows", "Menu Bar", "Files", "Clipboard"][rawValue] }
 }
 
 @MainActor
@@ -48,6 +48,7 @@ final class SearchModel: ObservableObject {
     private var extras: [SearchItem] = []
     private var folders: [SearchItem] = []
     private var suggestions: [SearchItem] = []
+    private var clips: [SearchItem] = []
     private var suggestionsQuery = ""
     private var folderToken = 0
     private var aiToken = 0
@@ -73,6 +74,8 @@ final class SearchModel: ObservableObject {
         case .files: return foldersOnly ? "No matching folders" : "No matching files or folders"
         case .windows: return trimmedQuery.isEmpty ? "No open windows" : "No matching windows"
         case .menuBar: return trimmedQuery.isEmpty ? "No menu bar icons found" : "No matching menu bar icons"
+        case .clipboard where !Settings.clipboardHistory: return "Clipboard history is off. Turn it on from the menu bar icon"
+        case .clipboard: return trimmedQuery.isEmpty ? "Copy something and it shows up here" : "Nothing copied matches"
         default: return trimmedQuery.isEmpty ? "No menu items" : "No matches"
         }
     }
@@ -85,6 +88,7 @@ final class SearchModel: ObservableObject {
         bundleID = app.bundleIdentifier ?? appName
         targetIsTerminal = Terminals.isTerminal(app.bundleIdentifier)
         menus = []; windows = []; extras = []; folders = []; suggestions = []
+        clips = ClipboardHistory.shared.searchItems()
         suggestionsQuery = ""
         thinking = false
         aiToken += 1
@@ -98,12 +102,15 @@ final class SearchModel: ObservableObject {
         onLayoutChange?()
     }
 
+    /// Opens straight into the Clipboard scope (the clipboard shortcut).
+    func showClipboard() { scope = .clipboard }
+
     func setMenus(_ items: [SearchItem]) { menus = items; loading = false; refilter() }
     func setWindows(_ items: [SearchItem]) { windows = items; refilter(keepSelection: true) }
     func setExtras(_ items: [SearchItem]) { extras = items; refilter(keepSelection: true) }
 
     func reset() {
-        menus = []; windows = []; extras = []; folders = []; suggestions = []
+        menus = []; windows = []; extras = []; folders = []; suggestions = []; clips = []
         results = []
         query = ""
         loading = false
@@ -158,11 +165,15 @@ final class SearchModel: ObservableObject {
                 ranked = Matcher.rank(menus, query: "")
             } else {
                 let topFolders = Matcher.rank(folders, query: q).prefix(3).map(\.item)
-                ranked = Matcher.rank(menus + windows + extras + topFolders, query: q, kindOffsets: true)
+                let topClips = q.count >= 3 ? Array(Matcher.containing(clips, query: q).prefix(3)) : []
+                ranked = Matcher.rank(menus + windows + extras + topFolders + topClips, query: q, kindOffsets: true)
             }
         case .menus: ranked = Matcher.rank(menus, query: q)
         case .windows: ranked = Matcher.rank(windows, query: q)
         case .menuBar: ranked = Matcher.rank(extras, query: q)
+        case .clipboard:
+            // Most recent first; typing narrows it down.
+            ranked = Matcher.containing(clips, query: q).map { Matcher.Scored(item: $0, score: -$0.order, strong: true) }
         case .files:
             // zoxide/Spotlight order, with items you've opened through JumpKey first.
             let f = Frecency.shared
@@ -259,6 +270,7 @@ final class SearchModel: ObservableObject {
         switch kind {
         case .folder: return targetIsTerminal ? "⌘↩ Finder" : "⌘↩ \(Terminals.selectedName)"
         case .file: return "⌘↩ Show in Finder"
+        case .clip: return "⌘↩ Copy only"
         default: return ""
         }
     }
@@ -315,6 +327,7 @@ struct SearchView: View {
         case .windows: return "Search open windows"
         case .menuBar: return "Search menu bar icons"
         case .files: return model.foldersOnly ? "Jump to a folder" : "Search files and folders"
+        case .clipboard: return "Search clipboard history"
         }
     }
 
@@ -439,7 +452,7 @@ private struct ResultRow: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if (item.kind == .folder || item.kind == .file) && selected {
+        if (item.kind == .folder || item.kind == .file || item.kind == .clip) && selected {
             Text(hint)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.85))

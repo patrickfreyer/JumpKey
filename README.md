@@ -19,7 +19,7 @@
 
 ![JumpKey searching Safari's menus for "tab"](docs/screenshot-dark.png)
 
-JumpKey started as the menu search from launchers like Alfred, as a tiny standalone app. It still has no clipboard history, workflows or Dock icon. It lives in your menu bar, and the binary is under 1 MB.
+JumpKey started as the menu search from launchers like Alfred, as a tiny standalone app. It now keeps a clipboard history too, but it still has no snippets, workflows, extensions or Dock icon. It lives in your menu bar, and the binary is under 1 MB.
 
 ## Features
 
@@ -30,6 +30,7 @@ JumpKey started as the menu search from launchers like Alfred, as a tiny standal
 - **Windows.** Search the open windows of every app and jump to one. Optional small previews.
 - **Menu bar icons.** Open Wi-Fi, Battery, Control Center or any app's menu bar icon by name.
 - **Files and folders, faster than Spotlight.** Tab to *Files* and type part of a name. Results come from Spotlight and your [zoxide](https://github.com/ajeetdsouza/zoxide) database, ranked by how often and how recently you open them. Return opens a file in its app or a folder in Finder; ⌘Return shows a file in Finder or opens a folder in your terminal. Type `z proj` to jump to folders only, like zoxide, and every folder jump is added back to zoxide so `z` in your terminal learns too. The first time, JumpKey asks to search your Desktop, Documents and Downloads, because macOS hides them from Spotlight searches by other apps until you allow it.
+- **Clipboard history.** JumpKey remembers the text, links, files and images you copy for 30 days, up to 500 items. Copying the same thing again moves it to the top. Press ⇧Tab from *All* to jump to *Clipboard*, or set a dedicated shortcut (⌃⌥V or ⌥⌘V, off by default) in the menu bar menu. Search by any text in the item or by the app it came from; each row shows the source app and how long ago you copied it. Return pastes the item into the app you're in; ⌘Return copies it without pasting. It skips anything apps mark as concealed or transient, which password managers such as 1Password and Apple's Passwords do, so copied passwords aren't saved. The macOS 26 Spotlight also has a clipboard history, off by default.
 - **Shows keyboard shortcuts and checkmarks** next to each result, with the letters you typed highlighted.
 - **Fast.** A typical app's menus are read in 30–80 ms, and even huge ones like Safari's history menus take around 150 ms.
 - **Liquid Glass panel** that follows light and dark mode, with large rows you can tap on a touch screen.
@@ -57,9 +58,10 @@ Requires macOS 26 Tahoe or later.
 | --- | --- |
 | <kbd>⌥</kbd> <kbd>Space</kbd> | Open or close JumpKey (changeable) |
 | <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>⌃N</kbd> <kbd>⌃P</kbd> | Move the selection |
-| <kbd>Tab</kbd> / <kbd>⇧Tab</kbd> | Switch between All, Menus, Windows, Menu Bar and Files |
-| <kbd>Return</kbd> | Run the selected item |
-| <kbd>⌘</kbd> <kbd>Return</kbd> | On a file: show it in Finder. On a folder: open it in your terminal |
+| <kbd>Tab</kbd> / <kbd>⇧Tab</kbd> | Switch between All, Menus, Windows, Menu Bar, Files and Clipboard. ⇧Tab from All jumps to Clipboard |
+| <kbd>⌃⌥V</kbd> or <kbd>⌥⌘V</kbd> | Open straight into Clipboard (off by default; choose it in the menu bar menu) |
+| <kbd>Return</kbd> | Run the selected item. On a clipboard item: paste it into the app you're in |
+| <kbd>⌘</kbd> <kbd>Return</kbd> | On a file: show it in Finder. On a folder: open it in your terminal. On a clipboard item: copy it without pasting |
 | Shortcut twice, quickly | Repeat the last command |
 | <kbd>Esc</kbd> | Close |
 
@@ -72,6 +74,7 @@ From the menu bar icon you can:
 - **Change the shortcut:** ⌥Space, ⌃⌥Space, ⇧⌘Space, ⌥⌘M, or ⇧⌘/ (replaces the macOS Help menu search).
 - Pick the terminal folders open in (Terminal, iTerm, Ghostty, Warp, WezTerm, kitty, Alacritty, Hyper).
 - Turn window previews and plain-English search on or off.
+- Turn clipboard history on or off, clear it, or pick a shortcut that opens straight into Clipboard (⌃⌥V or ⌥⌘V).
 - Include the Apple  menu in results.
 - Turn Launch at Login on or off.
 
@@ -101,7 +104,9 @@ When you press the shortcut, JumpKey notes the frontmost app and opens a non-act
 
 Folder search shells out to `zoxide query` and `mdfind`. The plain-English fallback uses the [Foundation Models](https://developer.apple.com/documentation/foundationmodels) framework to turn your request into likely menu titles, which are then matched against the real menu, so it can only suggest commands that exist. Usage history is a small JSON file in `~/Library/Application Support/JumpKey`.
 
-The whole app is about 2,000 lines of Swift in [`Sources/JumpKey`](Sources/JumpKey).
+Clipboard history is stored in `~/Library/Application Support/JumpKey/clipboard.json`, with copied images saved alongside it, readable only by your user account. It never leaves your Mac. Items that apps mark as concealed or transient are never saved. You can turn clipboard history off, or clear it, from the menu bar icon.
+
+The whole app is about 2,500 lines of Swift in [`Sources/JumpKey`](Sources/JumpKey).
 
 ## License
 
